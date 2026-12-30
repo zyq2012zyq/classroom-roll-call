@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, SunMoon, Settings } from 'lucide-react'
+import { Eye, EyeOff, Maximize, Minimize, SunMoon, Settings } from 'lucide-react'
 import { drawStudent } from '@/app/actions/draw'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +17,8 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
   const [phase, setPhase] = useState<DrawPhase>('idle')
   const [mode, setMode] = useState<DrawMode>('random')
   const [hidden, setHidden] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const phaseRef = useRef<DrawPhase>('idle')
 
@@ -40,6 +42,7 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
   const draw = useCallback(async () => {
     if (phaseRef.current === 'drawing' || (phaseRef.current === 'idle' && names.length === 0)) return
     setError(null)
+    setFullscreenError(false)
 
     if (mode === 'custom' && phaseRef.current === 'idle') {
       setPreview(names[0])
@@ -84,6 +87,26 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
     root.classList.toggle('light', isDark)
   }, [])
 
+  const toggleFullscreen = useCallback(async () => {
+    setFullscreenError(false)
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      setFullscreenError(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setFullscreen(Boolean(document.fullscreenElement))
+      setFullscreenError(false)
+    }
+    syncFullscreen()
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -97,11 +120,17 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
         selectMode(mode === 'random' ? 'custom' : 'random')
       } else if (e.key === 'i' || e.key === 'I') {
         toggleTheme()
+      } else if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        toggleFullscreen()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [draw, mode, selectMode, toggleTheme])
+  }, [draw, mode, selectMode, toggleFullscreen, toggleTheme])
+
+  const fullscreenLabel = fullscreen ? '退出全屏' : '进入全屏'
+  const alertMessage = fullscreenError ? '无法切换全屏' : error
 
   return (
     <main className="relative flex min-h-dvh flex-col bg-background text-foreground select-none">
@@ -145,9 +174,9 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
         )}
       </section>
 
-      {error && (
+      {alertMessage && (
         <p role="alert" className="absolute inset-x-0 top-6 text-center text-sm text-muted-foreground">
-          {error}
+          {alertMessage}
         </p>
       )}
 
@@ -202,6 +231,17 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
           >
             <SunMoon className="size-5" />
           </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            tabIndex={hidden ? -1 : 0}
+            aria-label={fullscreenLabel}
+            aria-keyshortcuts="F"
+            title={fullscreenLabel}
+            className="text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {fullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+          </button>
           <Link
             href="/admin"
             tabIndex={hidden ? -1 : 0}
@@ -212,8 +252,8 @@ export function RollCall({ names, hasStudents }: { names: string[]; hasStudents:
           </Link>
         </div>
 
-        <p className="text-xs tracking-wide text-muted-foreground">
-          {mode === 'custom' ? '空格 开始／选中' : '空格 抽取'} · M 切换模式 · H 隐藏按钮 · I 黑白反转
+        <p className="px-4 text-center text-xs tracking-wide text-muted-foreground">
+          {mode === 'custom' ? '空格 开始／选中' : '空格 抽取'} · M 切换模式 · H 隐藏按钮 · I 黑白反转 · F 全屏
         </p>
       </footer>
     </main>
